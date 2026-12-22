@@ -20,8 +20,22 @@
   const front = !sport && !obj;
   const ATMAN_KINDS = ["shoe", "dumbbell", "bottle", "heart", "chat", "medal"];
   if (front) KINDS.push("note", ...ATMAN_KINDS);
-  const GROUND = KINDS.filter(k => k !== "tree" && k !== "drone");
-  const anyKind = () => GROUND[Math.floor(Math.random() * GROUND.length)];
+  // mitä mistäkin paikasta voi löytyä: puusta ei löydy pumppua
+  const FOUND_AT = {
+    objopen: {
+      tree: ["tree"], air: ["drone"], street: ["incident", "photo", "equipment"],
+      roof: ["equipment", "sensor", "inspection", "photo", "note"],
+      inside: ["equipment", "document", "inspection", "incident", "sensor", "note", "photo"],
+    },
+    atman: {
+      tree: ["heart", "medal"], air: ["medal"], street: ["shoe", "bottle", "medal"],
+      roof: ["chat", "heart", "medal"], inside: ["dumbbell", "chat", "bottle", "heart"],
+    },
+  };
+  function kindFor(place, r, half) {
+    const list = FOUND_AT[sport || (front && half < .5 && place !== "tree" && place !== "air") ? "atman" : "objopen"][place];
+    return list[Math.floor(r * list.length)];
+  }
   let W, H, Z, plates, things, spots, walker, co = 1, si = 0, found = [], route = [], clicked = false;
 
   const rnd = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -50,7 +64,7 @@
           for (let k = 0; k < 7; k++) {
             const t = { tree: true, x: x + 12 + rnd(i + k, j) * (size - 24), y: y + 12 + rnd(i, j + k) * (size - 24), h: 16 + rnd(k, i + j) * 16 };
             things.push(t);
-            if (k < 2) spots.push({ x: t.x, y: t.y, z: t.h + 4, kind: "tree" });
+            if (k < 2) spots.push({ x: t.x, y: t.y, z: t.h + 4, place: "tree", off: 14 });
           }
         } else {
           const split = rnd(j, i) < .5;                    // yksi iso tai kaksi kapeaa taloa
@@ -58,27 +72,42 @@
             const w = split ? size / 2 - 12 : size - 18, d = size - 18;
             const bx = x + 9 + k * (w + 6), by = y + 9;
             const h = 14 + Math.pow(rnd(i * 3 + k, j * 5), 2) * 105;
-            things.push({ x: bx + w / 2, y: by + d / 2, w, d, h });
-            spots.push({ x: bx + w / 2, y: by + d / 2, z: h, kind: KINDS[Math.floor(rnd(i + k, j + 9) * 6)] });
+            const house = { x: bx + w / 2, y: by + d / 2, w, d, h, name: "ABCDEFGHJK"[Math.floor(rnd(i + k, j + 9) * 10)] };
+            things.push(house);
+            spots.push({ x: house.x, y: house.y, z: h, place: "roof", house, off: 14 });
+            if (h > 34) spots.push(insideOf(house, Math.floor(rnd(i + 9, j + k) * (h / 14 - 1))));
           }
-          spots.push({ x: mx, y: y - STREET / 2, z: 0, kind: KINDS[Math.floor(rnd(j, i + 4) * 6)] });
-          if (rnd(i + 5, j + 2) < .2) spots.push({ x: mx, y: my, z: 170 + rnd(i, j + 7) * 60, kind: "drone" });
+          spots.push({ x: mx, y: y - STREET / 2, z: 0, place: "street" });
+          if (rnd(i + 5, j + 2) < .2) spots.push({ x: mx, y: my, z: 170 + rnd(i, j + 7) * 60, place: "air" });
         }
       }
-    if (front) spots.forEach((s, i) => {                  // puolet Atmanille, puolet Objopenille
-      if (s.kind === "tree" || s.kind === "drone") return;
-      const list = rnd(i, 5) < .5 ? ATMAN_KINDS : GROUND.filter(k => !ATMAN_KINDS.includes(k));
-      s.kind = list[Math.floor(rnd(i, 7) * list.length)];
-    });
-    if (sport || obj) spots.forEach((s, i) => s.kind = KINDS[Math.floor(rnd(i, 3) * KINDS.length)]);
+    spots.forEach((s, i) => s.kind = kindFor(s.place, rnd(i, 3), rnd(i, 5)));
     turn();
     const home = spots.filter(visible);
     let at = home[Math.floor(home.length / 2)] || spots[0];
     try {
       const old = JSON.parse(sessionStorage.getItem("tardigrade-at"));
-      if (old && visible(old)) at = { x: old.x, y: old.y, z: old.z, kind: KINDS.includes(old.kind) ? old.kind : at.kind };
+      if (old && visible(old)) at = spots.find(q => Math.hypot(q.x - old.x, q.y - old.y) < 1 && Math.abs(q.z - old.z) < 1)
+        || { x: old.x, y: old.y, z: old.z, place: "street", kind: KINDS.includes(old.kind) ? old.kind : at.kind };
     } catch { /* yksityinen selaus */ }
     walker = { from: at, to: at, trail: [], t0: performance.now(), delay: 0, dur: 1, rest: 600, done: true, yaw: 2.6, pitch: 0, last: 0 };
+  }
+
+  // kerros k rakennuksen sisällä
+  const insideOf = (house, k) => ({ x: house.x, y: house.y, z: Math.max(0, k) * 14 + 2, place: "inside", floor: Math.max(0, k) + 1, house, off: 14 });
+  const side = s => s.off || 24;                         // kuinka kauas pisteestä löytö piirretään
+
+  // mikä rakennus on osoittimen kohdalla: katto vai seinä (ja mikä kerros)
+  function houseAt(sx, sy) {
+    let best = null;
+    for (const h of things) {
+      if (h.tree || (best && depth(h.x, h.y) <= depth(best.house.x, best.house.y))) continue;
+      for (let z = h.h; z >= 0; z -= 3) {
+        const u = sx - W / 2, v = (sy + z - H / 2) / SQ, x = u * co + v * si, y = v * co - u * si;
+        if (Math.abs(x - h.x) <= h.w / 2 && Math.abs(y - h.y) <= h.d / 2) { best = { house: h, z }; break; }
+      }
+    }
+    return best;
   }
 
   // karhukainen pysyy sivussa tekstistä: leveällä näytöllä oikealla, puhelimessa alareunassa
@@ -135,6 +164,7 @@
     const hw = b.w / 2, hd = b.d / 2;
     const base = [[b.x - hw, b.y - hd], [b.x + hw, b.y - hd], [b.x + hw, b.y + hd], [b.x - hw, b.y + hd]];
     const normals = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    if (b.open !== undefined) return seeThrough(b, base, normals);
     for (let i = 0; i < 4; i++) {
       const [nx, ny] = normals[i];
       if (depth(nx, ny) <= 0) continue;                // vain katsojaan päin olevat seinät
@@ -145,6 +175,19 @@
       for (let z = 14; z < b.h - 5; z += 14) { path([view(ax, ay, z), view(bx, by, z)]); c.stroke(); }
     }
     fill(base.map(([x, y]) => view(x, y, b.h)), "#fbfbf9", "rgba(19,78,74,.3)");
+  }
+
+  function seeThrough(b, base, normals) {
+    const slab = (z, color, stroke) => fill(base.map(([x, y]) => view(x, y, z)), color, stroke);
+    slab(0, "#eef1ec", "rgba(19,78,74,.35)");
+    for (let z = 14; z < b.h - 5; z += 14) slab(z, "rgba(255,255,255,.22)", "rgba(19,78,74,.22)");
+    slab(b.open, "rgba(201,114,43,.22)", "rgba(201,114,43,.8)");            // kerros, jossa ollaan
+    for (let i = 0; i < 4; i++) {
+      const [ax, ay] = base[i], [bx, by] = base[(i + 1) % 4], [nx, ny] = normals[i];
+      path([view(ax, ay), view(ax, ay, b.h)]); c.strokeStyle = "rgba(19,78,74,.4)"; c.lineWidth = 1; c.stroke();
+      if (depth(nx, ny) > 0) fill([view(ax, ay), view(bx, by), view(bx, by, b.h), view(ax, ay, b.h)], "rgba(195,208,202,.16)");
+    }
+    slab(b.h, "rgba(251,251,249,.14)", "rgba(19,78,74,.45)");
   }
 
   function tree(t) {
@@ -365,8 +408,8 @@
 
   function findings(now) {
     for (const f of found) {
-      const s = f.spot, side = 34;                       // esine pisteen viereen, ettei karhukainen peitä sitä
-      const [x, y] = view(s.x + co * side, s.y - si * side, s.z), [px, py] = view(s.x, s.y, s.z);
+      const s = f.spot;                                   // esine pisteen viereen, ettei karhukainen peitä sitä
+      const d = side(s), [x, y] = view(s.x + co * d, s.y - si * d, s.z), [px, py] = view(s.x, s.y, s.z);
       const t = still ? 1 : Math.min(1, (now - f.born) / 600);
       const size = 1.15 * (t < 1 ? ease(t) * (1 + .35 * Math.sin(Math.PI * t)) : 1);   // ponnahdus
       line([[px, py], [x, y]], "rgba(201,114,43,.7)", 1.5);
@@ -395,11 +438,20 @@
   };
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
+  const TEXT_AT = {
+    equipment: { roof: ["Ventilation unit", "Cooling unit", "Roof hatch"], inside: ["Pump P-102", "Fire extinguisher 6 kg", "Electrical cabinet"], street: ["Fire hydrant", "Gate motor"] },
+    note: { roof: ["Permit approved", "Contractor signed off"], inside: ["New comment on pump P-102", "Permit approved"] },
+    sensor: { roof: ["Wind 6 m/s", "Temperature −3.1 °C"], inside: ["Temperature 21.4 °C", "Vibration normal", "Door closed"] },
+    incident: { street: ["Near miss: forklift", "Water leak"], inside: ["Slip on wet floor", "Water leak"] },
+    photo: { roof: ["Roof after the storm"], inside: ["Valve before repair"], street: ["Site overview"] },
+  };
+
   function describe(s) {
-    const [title, texts] = CARDS[s.kind];
-    const where = s.z > 150 ? `In the air · ${Math.round(s.z / 3)} m` : s.z > 0
-      ? (s.kind === "tree" ? "Park" : `Building ${pick("ABCDEFG")} · roof`) : `${pick(["Harbour", "Mill", "River", "Station"])} Street ${1 + Math.floor(Math.random() * 30)}`;
-    const place = pick(["Riverside trail", "City park", "Home gym", "Hill loop", "Club hall", "Stadium"]);
+    const [title, all] = CARDS[s.kind], texts = TEXT_AT[s.kind]?.[s.place] || all;
+    const building = s.house && `Building ${s.house.name} · ${s.place === "inside" ? `floor ${s.floor}` : "roof"}`;
+    const street = `${pick(["Harbour", "Mill", "River", "Station"])} Street ${1 + Math.floor(Math.random() * 30)}`;
+    const where = s.place === "air" ? `In the air · ${Math.round(s.z / 3)} m` : s.place === "tree" ? "Park" : building || street;
+    const place = pick({ inside: ["Home gym", "Club hall"], tree: ["City park"], roof: ["Rooftop gym", "Stadium"] }[s.place] || ["Riverside trail", "Hill loop"]);
     return { title, text: pick(texts), where: sport ? place : where };
   }
 
@@ -466,7 +518,7 @@
     if (!gym) {
       const p = Math.max(0, Math.min(1, (now - w.t0 - w.delay) / w.dur));
       const [x, y, z] = along(w.from, w.to, p * .7 + ease(p) * .3);
-      const here = { x, y, z, kind: "medal" };
+      const here = { x, y, z, kind: "medal", house: p >= 1 ? w.to.house : undefined, place: p >= 1 ? w.to.place : "air", off: 14 };
       Object.assign(w, { from: here, to: here, t0: now, delay: 0, dur: 1, rest: 1e9, done: true, pitch: 0 });
       gym = { n: 0, last: now, limit: 20 + Math.floor(Math.random() * 11), over: false };
     }
@@ -550,7 +602,7 @@
   function findAt(sx, sy) {
     let hit = null, best = 24;
     for (const f of found) {
-      const s = f.spot, [x, y] = view(s.x + co * 34, s.y - si * 34, s.z), d = Math.hypot(x - sx, y - 17 - sy);
+      const s = f.spot, [x, y] = view(s.x + co * side(s), s.y - si * side(s), s.z), d = Math.hypot(x - sx, y - 17 - sy);
       if (d < best) { best = d; hit = { kind: s.kind, x, y: y - 17, d }; }
     }
     return hit;
@@ -583,19 +635,26 @@
       gym = null;
     }
     const sx = e.clientX / Z, sy = e.clientY / Z;
-    let to = null, best = 55;                            // lähellä oleva kohde vetää puoleensa
+    let to = null, best = 26;                            // aivan vieressä oleva puu tai piste vetää puoleensa
     for (const s of spots) {
+      if (s.place === "inside") continue;
       const [x, y] = view(s.x, s.y, s.z), d = Math.hypot(x - sx, y - sy);
       if (d < best) { best = d; to = s; }
     }
+    const hit2 = !to && houseAt(sx, sy);
+    if (hit2) {                                          // katolle tai seinän läpi sisään
+      const { house, z } = hit2;
+      to = z > house.h - 4 ? spots.find(q => q.house === house && q.place === "roof")
+        : { ...insideOf(house, Math.floor(z / 14)), kind: kindFor("inside", Math.random(), Math.random()) };
+    }
     if (!to) {                                           // muuten uusi piste maassa
       const u = sx - W / 2, v = (sy - H / 2) / SQ;
-      to = { x: u * co + v * si, y: v * co - u * si, z: 0, kind: anyKind() };
+      to = { x: u * co + v * si, y: v * co - u * si, z: 0, place: "street", kind: kindFor("street", Math.random(), Math.random()) };
     }
     const now = performance.now(), w = walker;
     const p = Math.max(0, Math.min(1, (now - w.t0 - w.delay) / w.dur));
     const [x, y, z] = along(w.from, w.to, p * .7 + ease(p) * .3);   // lähtö siitä, missä ollaan
-    const from = { x, y, z, kind: w.to.kind };
+    const from = { x, y, z, kind: w.to.kind, house: p >= 1 ? w.to.house : undefined, place: p >= 1 ? w.to.place : "air" };
     const length = Math.hypot(to.x - x, to.y - y, to.z - z);
     w.trail = [[w.from, from], ...w.trail].filter(([a, b]) => a !== b).slice(0, 3);
     Object.assign(w, { from, to, t0: now, delay: 500, dur: Math.max(2200, Math.min(9000, length * 16)), rest: 4500, done: false });
@@ -621,6 +680,8 @@
     if (!still && story.hidden && now - w.t0 > w.delay + w.dur + w.rest) { gym = null; next(now); }   // odottaa, kun korttia luetaan
     const p = still ? 1 : Math.max(0, Math.min(1, (now - w.t0 - w.delay) / w.dur));
 
+    for (const t of things) t.open = undefined;           // avataan talot, joiden sisällä on jotain
+    for (const spot of [...found.map(f => f.spot), w.from, w.to]) if (spot.house && spot.place === "inside") spot.house.open = spot.z - 2;
     ground();
     things.map(t => [depth(t.x, t.y), t]).sort((a, b) => a[0] - b[0]).forEach(([, t]) => (t.tree ? tree : box)(t));
 
