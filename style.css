@@ -67,3 +67,6 @@ figure.photo figcaption{margin-top:6px;font-size:13px;line-height:1.4;color:#637
 details.fellow summary{cursor:pointer;display:inline-block;margin:0 0 16px;padding:8px 16px;border:1px solid var(--green);border-radius:8px;color:var(--green);list-style:none}
 details.fellow summary::-webkit-details-marker{display:none}
 details.fellow[open] summary{margin-bottom:20px}
+/* sivunvaihto ilman hyppyä: vierityspalkin tila aina varattu ja pehmeä häivytys */
+html{scrollbar-gutter:stable}
+@view-transition{navigation:auto}

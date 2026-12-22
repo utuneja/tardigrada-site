@@ -30,7 +30,7 @@
   // maailman (x, y, korkeus) → näyttö; depth kertoo piirtojärjestyksen
   const view = (x, y, z = 0) => [W / 2 + x * co - y * si, H / 2 + (x * si + y * co) * SQ - z];
   const depth = (x, y) => x * si + y * co;
-  const turn = t => { const a = 0.55 + (still ? 0 : 0.06 * Math.sin(t / 9000)); co = Math.cos(a); si = Math.sin(a); };
+  const turn = () => { const a = 0.55 + (still ? 0 : 0.06 * Math.sin(Date.now() / 9000)); co = Math.cos(a); si = Math.sin(a); };
 
   function build() {
     const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -44,7 +44,7 @@
       for (let j = -n; j < n; j++) {
         const x = i * BLOCK, y = j * BLOCK, size = BLOCK - STREET, mx = x + size / 2, my = y + size / 2;
         if (Math.hypot(mx, my) > reach || Math.abs(mx - riverX(my)) < BLOCK * .9) continue;
-        const park = rnd(i, j) < (sport ? .4 : .18);
+        const park = rnd(i, j) < .26;
         plates.push({ x, y, size, park });
         if (park) {
           for (let k = 0; k < 7; k++) {
@@ -71,9 +71,13 @@
       s.kind = list[Math.floor(rnd(i, 7) * list.length)];
     });
     if (sport || obj) spots.forEach((s, i) => s.kind = KINDS[Math.floor(rnd(i, 3) * KINDS.length)]);
-    turn(0);
+    turn();
     const home = spots.filter(visible);
-    const at = home[Math.floor(home.length / 2)] || spots[0];
+    let at = home[Math.floor(home.length / 2)] || spots[0];
+    try {
+      const old = JSON.parse(sessionStorage.getItem("tardigrade-at"));
+      if (old && visible(old)) at = { x: old.x, y: old.y, z: old.z, kind: KINDS.includes(old.kind) ? old.kind : at.kind };
+    } catch { /* yksityinen selaus */ }
     walker = { from: at, to: at, trail: [], t0: performance.now(), delay: 0, dur: 1, rest: 600, done: true, yaw: 2.6, pitch: 0, last: 0 };
   }
 
@@ -606,7 +610,7 @@
 
   function draw(now) {
     top.clearRect(0, 0, W, H);
-    turn(now);
+    turn();
     const w = walker;
     if (gym && !gym.over && now - gym.last > 3000) finish(now, false);
     if (gym && gym.over && now < gym.until && now - gym.done > 3500) w.joke = {
@@ -688,6 +692,10 @@
   }
 
   build();
+  addEventListener("pagehide", () => {
+    const { x, y, z, kind } = walker.to;
+    try { sessionStorage.setItem("tardigrade-at", JSON.stringify({ x, y, z, kind })); } catch { /* yksityinen selaus */ }
+  });
   addEventListener("resize", () => { gym = null; build(); if (still) draw(performance.now()); });
   requestAnimationFrame(draw);
 })();
