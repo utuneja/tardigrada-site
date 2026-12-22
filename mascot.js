@@ -41,3 +41,13 @@
     }, 4000 + Math.random() * 4000);
   })();
 })();
+
+// Esittely on kiinni, kunnes sitä pyydetään: summarysta tai linkistä #tardigrade.
+(() => {
+  const fellow = document.querySelector("details.fellow");
+  if (!fellow) return;
+  const open = () => { fellow.open = true; };
+  if (location.hash === "#tardigrade") open();
+  addEventListener("hashchange", () => { if (location.hash === "#tardigrade") open(); });
+  addEventListener("click", e => { if (e.target.closest('a[href$="#tardigrade"]')) open(); }, true);
+})();

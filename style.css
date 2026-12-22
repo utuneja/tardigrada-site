@@ -60,3 +60,10 @@ body[data-theme="sport"]{touch-action:manipulation}
 #mascot-card p{margin:0 0 8px}
 #mascot-card a{font-weight:600}
 @media (prefers-reduced-motion:reduce){#mascot,#mascot img{animation:none;transition:none}}
+#findcard img.photo{display:block;width:100%;height:auto;margin:0 0 10px;border-radius:8px}
+figure.photo{margin:0 0 16px;max-width:560px}
+figure.photo img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--bd)}
+figure.photo figcaption{margin-top:6px;font-size:13px;line-height:1.4;color:#63706d}
+details.fellow summary{cursor:pointer;display:inline-block;margin:0 0 16px;padding:8px 16px;border:1px solid var(--green);border-radius:8px;color:var(--green);list-style:none}
+details.fellow summary::-webkit-details-marker{display:none}
+details.fellow[open] summary{margin-bottom:20px}

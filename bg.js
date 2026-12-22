@@ -160,8 +160,8 @@
   }
 
   // ——— 3D-karhukainen: pallomaiset jaokkeet ja kahdeksan jalkaa, jotka tarttuvat säikeeseen ———
-  const S = 1.25;                                       // koko
-  const BODY = [[-19, 0, 14, 10], [-10, 0, 16, 14], [2, 0, 17, 15], [14, 0, 16, 12.5], [24, 0, 16, 9], [31, 0, 13, 4.5]];
+  const S = .72;                                       // koko
+  const BODY = [[-25, 0, 15, 10], [-18, 0, 17, 13.5], [-8, 0, 19, 15.5], [3, 0, 19, 16], [13, 0, 18, 14.5], [22, 0, 17, 12], [29, 0, 16, 9]];  // pitkulainen, kuten oikea
 
   function creature(foot, yaw, pitch, phase, moving, dip = 0, tun = 0) {
     const f = [Math.cos(pitch) * Math.cos(yaw), Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch)];
@@ -177,42 +177,63 @@
     };
     const parts = [];
 
-    BODY.forEach(([a, b, h, radius], i) => {             // ruumis möyrii aaltona
-      const wave = moving * Math.sin(phase - i * .9);
-      const p = at(a * (1 - .62 * tun), b + wave * 2, h + wave * 1.6 + tun * (12 - h) * .8), R = (radius + tun * (14 - radius) * .6) * S;
-      parts.push({ key: p.key, paint() {
-        const [x, y] = p.xy, g = c.createRadialGradient(x - R * .35, y - R * .45, R * .1, x, y, R);
-        const dry = tun > .5;                            // kuivunut tynnyri on ruskehtava
-        g.addColorStop(0, dry ? "#e3cda6" : "#a9d3c8"); g.addColorStop(.55, dry ? "#a9885a" : "#4f8f84"); g.addColorStop(1, dry ? "#6e5232" : "#1f564f");
-        c.beginPath(); c.arc(x, y, R, 0, 7); c.fillStyle = g; c.fill();
-        c.strokeStyle = "rgba(10,45,41,.55)"; c.lineWidth = 1; c.stroke();
-      } });
-    });
+    const dry = tun > .5;                               // kuivunut tynnyri on ruskehtava
+    const tone = dry ? ["#efe0bf", "#b89766", "#765937"] : ["#fbf1e6", "#e6c7b2", "#ad8070"];   // vaalea, hieman rusehtava
+    const edge = dry ? "#6e5232" : "#7d5347";
 
-    if (tun < .6) [-18, -7, 5, 16].forEach((a, pair) => [-1, 1].forEach(side => {
+    const balls = BODY.map(([a, b, h, radius], i) => {   // ruumis möyrii aaltona
+      const wave = moving * Math.sin(phase - i * .9);
+      const p = at(a * (1 - .62 * tun), b + wave * 1.4, h + wave * 1.6 + tun * (12 - h) * .8);
+      return { xy: p.xy, key: p.key, R: (radius + tun * (14 - radius) * .6) * S };
+    });
+    const middle = balls[3].key;
+    parts.push({ key: middle, paint() {                  // yksi pehmeä hahmo: ensin yhteinen ääriviiva, sitten täyttö
+      for (const { xy: [x, y], R } of balls) { c.beginPath(); c.arc(x, y, R + 1.4, 0, 7); c.fillStyle = edge; c.fill(); }
+      [...balls].sort((p, q) => p.key - q.key).forEach(({ xy: [x, y], R }) => {
+        const g = c.createRadialGradient(x - R * .3, y - R * .45, R * .1, x, y, R);
+        g.addColorStop(0, tone[0]); g.addColorStop(.6, tone[1]); g.addColorStop(1, tone[2]);
+        c.beginPath(); c.arc(x, y, R, 0, 7); c.fillStyle = g; c.fill();
+      });
+      for (const [a, h, r] of [[-17, 17, 13.5], [-6, 19, 15.8], [6, 19, 15.6], [17, 17.5, 13]]) {   // ihopoimut
+        const fold = [];
+        for (let k = 1; k < 10; k++) {
+          const th = Math.PI * k / 10, ax = a * (1 - .62 * tun);
+          fold.push(at(ax, Math.cos(th) * r * .95, h + Math.sin(th) * r * .95).xy);
+        }
+        line(fold, "rgba(125,83,71,.32)", 1.4);
+      }
+    } });
+
+    if (tun < .6) [-22, -7, 6, 18].forEach((a, pair) => [-1, 1].forEach(side => {   // töppöjalat, takapari taaksepäin
       const t = phase - pair * 1.6 + (side > 0 ? Math.PI : 0);
-      const swing = moving * Math.sin(t) * 6, lift = moving * Math.max(0, Math.cos(t)) * 7;
-      const hip = at(a, side * 8, 10), knee = at(a + swing * .5, side * 20, 8 + lift * .6), toe = at(a + swing, side * 6, lift - 1);
-      const claw = at(a + swing + 2.5, side * -1, lift - 2.5);
-      parts.push({ key: (knee.key + toe.key) / 2, paint() {
-        c.lineCap = "round"; c.lineJoin = "round";
-        const limb = (color, width) => { path([hip.xy, knee.xy, toe.xy]); c.strokeStyle = color; c.lineWidth = width * S; c.stroke(); };
-        limb("#123f3a", 7); limb("#4f8f84", 4.6);
-        path([toe.xy, claw.xy]); c.strokeStyle = "#0b2b28"; c.lineWidth = 2 * S; c.stroke();
+      const swing = moving * Math.sin(t) * 4, lift = moving * Math.max(0, Math.cos(t)) * 4;
+      const back = pair === 0 ? -9 : 0;
+      const hip = at(a, side * 11, 9), mid = at(a + back * .5 + swing * .6, side * 17, 5 + lift * .6), toe = at(a + back + swing, side * 9, lift - 3);   // jalat kiertyvät säikeen ympärille
+      const near = at(3, side * 14, 10).key > at(3, 0, 10).key + 3;   // reunimmaiset eteen, muut vatsan alle
+      parts.push({ key: middle + (near ? 1 : -1) + toe.key * .001, paint() {
+        c.lineCap = "round";
+        const limb = (pts, color, width) => { path(pts); c.strokeStyle = color; c.lineWidth = width * S; c.stroke(); };
+        limb([hip.xy, mid.xy], edge, 11.5); limb([mid.xy, toe.xy], edge, 8.5);
+        limb([hip.xy, mid.xy], tone[1], 9.4); limb([mid.xy, toe.xy], tone[1], 6.4);
+        for (const k of [-2, 0, 2]) {                     // pienet kynnet
+          const root = at(a + back + swing + k, side * 7, lift - 4), tip = at(a + back + swing + k * 1.7 + 1, side * 3, lift - 5);
+          path([root.xy, tip.xy]); c.strokeStyle = "#4d322b"; c.lineWidth = 1.2 * S; c.stroke();
+        }
       } });
     }));
 
-    const snout = at(35.5, 0, 12.5);
-    if (tun < .5) parts.push({ key: snout.key + .5, paint() {
-      c.beginPath(); c.arc(...snout.xy, 2.3 * S, 0, 7); c.fillStyle = "#0b2b28"; c.fill();
+    const snout = at(34, 0, 15);                          // pyöreä suu renkaineen
+    if (tun < .5) parts.push({ key: snout.key > middle ? middle + 2 : middle - .5, paint() {
+      const [x, y] = snout.xy;
+      for (const [r, color] of [[6.4, edge], [5.4, tone[1]], [3.4, edge], [2.2, tone[0]], [1.1, "#4d322b"]]) {
+        c.beginPath(); c.arc(x, y, r * S, 0, 7); c.fillStyle = color; c.fill();
+      }
     } });
     [-1, 1].forEach(side => {
-      const eye = at(28, side * 6.5, 20.5), head = at(24, 0, 16);
-      if (tun >= .5 || eye.key < head.key - 2) return;                // takapuolen silmä jää piiloon
-      parts.push({ key: eye.key + 8, paint() {
-        const [x, y] = eye.xy;
-        c.beginPath(); c.arc(x, y, 2.6 * S, 0, 7); c.fillStyle = "#06211e"; c.fill();
-        c.beginPath(); c.arc(x - S * .8, y - S * .9, S * .9, 0, 7); c.fillStyle = "#fff"; c.fill();
+      const eye = at(28, side * 7, 22), head = at(23, 0, 17);
+      if (tun >= .5 || eye.key < head.key - 2) return;    // takapuolen silmä jää piiloon
+      parts.push({ key: middle + 3, paint() {
+        c.beginPath(); c.arc(...eye.xy, 1.6 * S, 0, 7); c.fillStyle = "#2a1a16"; c.fill();
       } });
     });
 
@@ -422,6 +443,19 @@
   const onBug = e => sport && !still && walker.hit && !e.target.closest("a, button, input, select, textarea, label")
     && Math.hypot(e.clientX / Z - walker.hit[0], e.clientY / Z - walker.hit[1]) < 50;
 
+  // muilla kuin Atman-sivulla karhukaisen koskettaminen esittelee sen oikeasti
+  const onFellow = e => !sport && !still && walker.hit && !e.target.closest("a, button, input, select, textarea, label, #findcard")
+    && Math.hypot(e.clientX / Z - walker.hit[0], e.clientY / Z - walker.hit[1]) < 40;
+  function tellFellow(x, y) {
+    tell("note", x, y, card => {
+      card.querySelector("img").src = "assets/tardigrade-photo.jpg";
+      card.querySelector("img").className = "photo";
+      card.querySelector("strong").textContent = "This is me, for real";
+      card.querySelector("p").textContent = "A tardigrade, usually 0.1–1 mm long. I live in moss, fresh water and the sea. Image: Schokraie et al. 2012, CC BY 2.5.";
+      Object.assign(card.querySelector("a"), { textContent: "Meet the little fellow →", href: "index.html#tardigrade" });
+    });
+  }
+
   function pushup(now) {
     const w = walker;
     if (gym && gym.over) { gym.done = 0; return; }        // lepää: näytä paljonko on jäljellä
@@ -471,8 +505,9 @@
   const story = document.createElement("div");
   story.id = "findcard"; story.hidden = true; story.setAttribute("role", "dialog");
   document.body.appendChild(story);
+  story.addEventListener("click", e => { if (e.target.closest("a")) story.hidden = true; });
 
-  function tell(kind, x, y) {
+  function tell(kind, x, y, change) {
     const atman = sport || (!obj && ATMAN_KINDS.includes(kind));
     const href = sport ? "https://atman.fit" : obj ? "yhteys.html" : atman ? "atman.html" : "objopen.html";
     const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
@@ -482,6 +517,7 @@
     const title = el("strong", atman ? "Atman" : "Objopen");
     const link = Object.assign(el("a", obj ? "Want to know more? Get in touch →" : "Want to know more? →"), { href });
     story.replaceChildren(close, img, title, el("p", atman ? ATMAN[kind] || ATMAN.chat : OBJOPEN[kind] || OBJOPEN.other), link);
+    if (change) change(story);
     story.hidden = false;
     const w = story.offsetWidth, h = story.offsetHeight;
     // kortti ei saa peittää karhukaista eikä klikattua kohtaa: yläpuolelle, alle, vasemmalle tai oikealle
@@ -517,7 +553,7 @@
   }
   const control = e => e.target.closest("a, button, input, select, textarea, label, #findcard");
   addEventListener("mousemove", e => {
-    document.documentElement.style.cursor = !still && !control(e) && findAt(e.clientX / Z, e.clientY / Z) ? "pointer" : "";
+    document.documentElement.style.cursor = !still && !control(e) && (onFellow(e) || findAt(e.clientX / Z, e.clientY / Z)) ? "pointer" : "";
   });
   addEventListener("keydown", e => { if (e.key === "Escape") story.hidden = true; });
   addEventListener("resize", () => story.hidden = true);
@@ -530,6 +566,7 @@
     const bugAway = walker.hit ? Math.hypot(e.clientX / Z - walker.hit[0], e.clientY / Z - walker.hit[1]) : Infinity;
     if (hit && !(onBug(e) && bugAway < hit.d)) { tell(hit.kind, hit.x, hit.y); return; }
     if (!story.hidden) { story.hidden = true; return; }   // klikkaus muualle vain sulkee
+    if (onFellow(e)) { tellFellow(...walker.hit); return; }
     if (onBug(e)) {
       if (gym && gym.over && performance.now() < gym.until) tellTun(...walker.hit);
       else pushup(performance.now());
